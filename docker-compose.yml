@@ -24,6 +24,8 @@ services:
       DB_URL: jdbc:postgresql://db:5432/sistema_chamados
       DB_USERNAME: ${DB_USERNAME:-chamados_app}
       DB_PASSWORD: ${DB_PASSWORD:-chamados_dev}
+      JWT_SECRET: ${JWT_SECRET:-chave-secreta-desenvolvimento-sistema-chamados-ifrn-2026}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
     ports:
       - "8080:8080"
 

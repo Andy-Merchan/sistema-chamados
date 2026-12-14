@@ -21,6 +21,10 @@ public record UsuarioRequest(
         @Size(max = 20, message = "A matrícula deve ter no máximo 20 caracteres")
         String matricula,
 
+        @NotBlank(message = "A senha é obrigatória")
+        @Size(min = 6, max = 100, message = "A senha deve ter entre 6 e 100 caracteres")
+        String senha,
+
         @NotNull(message = "O tipo é obrigatório")
         TipoUsuario tipo,
 
@@ -28,9 +32,9 @@ public record UsuarioRequest(
         Long setorId
 ) {
 
-    // Validação entre dois campos: técnico pertence a um setor, solicitante não.
+    // Validação entre dois campos: técnico pertence a um setor, solicitante e admin não.
     // Dado inválido da própria requisição, por isso 400 (via @Valid) e não 409
-    @AssertTrue(message = "O setorId é obrigatório para TECNICO e não deve ser informado para SOLICITANTE")
+    @AssertTrue(message = "O setorId é obrigatório para TECNICO e não deve ser informado para SOLICITANTE ou ADMIN")
     public boolean isSetorCoerenteComTipo() {
         return tipo == null || (tipo == TipoUsuario.TECNICO) == (setorId != null);
     }

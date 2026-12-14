@@ -1,7 +1,5 @@
 package br.edu.ifrn.sistemachamados.controller;
 
-import br.edu.ifrn.sistemachamados.dto.AssumirChamadoRequest;
-import br.edu.ifrn.sistemachamados.dto.CancelarChamadoRequest;
 import br.edu.ifrn.sistemachamados.dto.ChamadoDetalheResponse;
 import br.edu.ifrn.sistemachamados.dto.ChamadoFiltro;
 import br.edu.ifrn.sistemachamados.dto.ChamadoRequest;
@@ -10,6 +8,7 @@ import br.edu.ifrn.sistemachamados.dto.InteracaoRequest;
 import br.edu.ifrn.sistemachamados.dto.InteracaoResponse;
 import br.edu.ifrn.sistemachamados.dto.PaginaResponse;
 import br.edu.ifrn.sistemachamados.dto.ResolverChamadoRequest;
+import br.edu.ifrn.sistemachamados.model.Usuario;
 import br.edu.ifrn.sistemachamados.service.ChamadoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +17,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,8 +39,9 @@ public class ChamadoController {
 
     @PostMapping
     public ResponseEntity<ChamadoResponse> abrir(@Valid @RequestBody ChamadoRequest request,
+                                                 @AuthenticationPrincipal Usuario usuarioAutenticado,
                                                  UriComponentsBuilder uriBuilder) {
-        ChamadoResponse resposta = chamadoService.abrir(request);
+        ChamadoResponse resposta = chamadoService.abrir(request, usuarioAutenticado);
         URI uri = uriBuilder.path("/chamados/{id}").buildAndExpand(resposta.id()).toUri();
         return ResponseEntity.created(uri).body(resposta);
     }
@@ -60,24 +61,30 @@ public class ChamadoController {
     }
 
     @PatchMapping("/{id}/assumir")
-    public ChamadoResponse assumir(@PathVariable Long id, @Valid @RequestBody AssumirChamadoRequest request) {
-        return chamadoService.assumir(id, request);
+    public ChamadoResponse assumir(@PathVariable Long id,
+                                   @AuthenticationPrincipal Usuario usuarioAutenticado) {
+        return chamadoService.assumir(id, usuarioAutenticado);
     }
 
     @PatchMapping("/{id}/resolver")
-    public ChamadoResponse resolver(@PathVariable Long id, @Valid @RequestBody ResolverChamadoRequest request) {
-        return chamadoService.resolver(id, request);
+    public ChamadoResponse resolver(@PathVariable Long id,
+                                    @Valid @RequestBody ResolverChamadoRequest request,
+                                    @AuthenticationPrincipal Usuario usuarioAutenticado) {
+        return chamadoService.resolver(id, request, usuarioAutenticado);
     }
 
     @PatchMapping("/{id}/cancelar")
-    public ChamadoResponse cancelar(@PathVariable Long id, @Valid @RequestBody CancelarChamadoRequest request) {
-        return chamadoService.cancelar(id, request);
+    public ChamadoResponse cancelar(@PathVariable Long id,
+                                    @AuthenticationPrincipal Usuario usuarioAutenticado) {
+        return chamadoService.cancelar(id, usuarioAutenticado);
     }
 
     // A interação não tem rota própria de consulta (aparece em GET /chamados/{id}), por isso sem Location
     @PostMapping("/{id}/interacoes")
     public ResponseEntity<InteracaoResponse> registrarInteracao(@PathVariable Long id,
-                                                                @Valid @RequestBody InteracaoRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(chamadoService.registrarInteracao(id, request));
+                                                                @Valid @RequestBody InteracaoRequest request,
+                                                                @AuthenticationPrincipal Usuario usuarioAutenticado) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(chamadoService.registrarInteracao(id, request, usuarioAutenticado));
     }
 }

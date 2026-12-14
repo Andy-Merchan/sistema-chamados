@@ -1,7 +1,5 @@
 package br.edu.ifrn.sistemachamados.service;
 
-import br.edu.ifrn.sistemachamados.dto.AssumirChamadoRequest;
-import br.edu.ifrn.sistemachamados.dto.CancelarChamadoRequest;
 import br.edu.ifrn.sistemachamados.dto.ChamadoDetalheResponse;
 import br.edu.ifrn.sistemachamados.dto.ChamadoFiltro;
 import br.edu.ifrn.sistemachamados.dto.ChamadoRequest;
@@ -12,6 +10,8 @@ import br.edu.ifrn.sistemachamados.dto.PaginaResponse;
 import br.edu.ifrn.sistemachamados.dto.ResolverChamadoRequest;
 import br.edu.ifrn.sistemachamados.exception.RecursoNaoEncontradoException;
 import br.edu.ifrn.sistemachamados.exception.RegraNegocioException;
+import br.edu.ifrn.sistemachamados.mapper.ChamadoMapper;
+import br.edu.ifrn.sistemachamados.mapper.InteracaoMapper;
 import br.edu.ifrn.sistemachamados.model.Chamado;
 import br.edu.ifrn.sistemachamados.model.Interacao;
 import br.edu.ifrn.sistemachamados.model.Usuario;
@@ -39,31 +39,32 @@ public class ChamadoService {
     private final InteracaoRepository interacaoRepository;
     private final UsuarioService usuarioService;
     private final CategoriaService categoriaService;
+    private final ChamadoMapper chamadoMapper;
+    private final InteracaoMapper interacaoMapper;
 
     @Transactional
-    public ChamadoResponse abrir(ChamadoRequest request) {
-        Usuario solicitante = usuarioService.buscarEntidade(request.solicitanteId());
+    public ChamadoResponse abrir(ChamadoRequest request, Usuario usuarioAutenticado) {
+        Usuario solicitante = usuarioService.buscarEntidade(usuarioAutenticado.getId());
         // Regra 2
         if (solicitante.getTipo() != TipoUsuario.SOLICITANTE) {
             throw new RegraNegocioException("Apenas usuários do tipo SOLICITANTE podem abrir chamados");
         }
 
-        Chamado chamado = new Chamado();
-        chamado.setTitulo(request.titulo());
-        chamado.setDescricao(request.descricao());
-        chamado.setLocal(request.local());
+        Chamado chamado = chamadoMapper.toEntity(request);
         chamado.setCategoria(categoriaService.buscarEntidade(request.categoriaId()));
         chamado.setSolicitante(solicitante);
         // Regra 1: valores definidos pelo sistema, não pelo cliente
         chamado.setStatus(StatusChamado.ABERTO);
         chamado.setDataAbertura(LocalDateTime.now());
-        chamado.setPrioridade(request.prioridade() != null ? request.prioridade() : Prioridade.MEDIA);
-        return ChamadoResponse.de(chamadoRepository.save(chamado));
+        if (chamado.getPrioridade() == null) {
+            chamado.setPrioridade(Prioridade.MEDIA);
+        }
+        return chamadoMapper.toResponse(chamadoRepository.save(chamado));
     }
 
     public PaginaResponse<ChamadoResponse> listar(ChamadoFiltro filtro, Pageable pageable) {
         return PaginaResponse.de(chamadoRepository.findAll(ChamadoSpecifications.comFiltro(filtro), pageable)
-                .map(ChamadoResponse::de));
+                .map(chamadoMapper::toResponse));
     }
 
     public PaginaResponse<ChamadoResponse> listarPorUsuario(Long usuarioId, StatusChamado status, Pageable pageable) {
@@ -71,17 +72,17 @@ public class ChamadoService {
         usuarioService.buscarEntidade(usuarioId);
         return PaginaResponse.de(chamadoRepository
                 .findAll(ChamadoSpecifications.doUsuario(usuarioId, status), pageable)
-                .map(ChamadoResponse::de));
+                .map(chamadoMapper::toResponse));
     }
 
     public ChamadoDetalheResponse buscarPorId(Long id) {
-        return ChamadoDetalheResponse.de(buscarEntidade(id));
+        return chamadoMapper.toDetalheResponse(buscarEntidade(id));
     }
 
     @Transactional
-    public ChamadoResponse assumir(Long id, AssumirChamadoRequest request) {
+    public ChamadoResponse assumir(Long id, Usuario usuarioAutenticado) {
         Chamado chamado = buscarEntidade(id);
-        Usuario tecnico = usuarioService.buscarEntidade(request.tecnicoId());
+        Usuario tecnico = usuarioService.buscarEntidade(usuarioAutenticado.getId());
 
         // Regra 3
         validarNaoFinalizado(chamado);
@@ -99,13 +100,13 @@ public class ChamadoService {
         chamado.setTecnico(tecnico);
         chamado.setStatus(StatusChamado.EM_ATENDIMENTO);
         // Entidade gerenciada: as alterações são gravadas no commit da transação
-        return ChamadoResponse.de(chamado);
+        return chamadoMapper.toResponse(chamado);
     }
 
     @Transactional
-    public ChamadoResponse resolver(Long id, ResolverChamadoRequest request) {
+    public ChamadoResponse resolver(Long id, ResolverChamadoRequest request, Usuario usuarioAutenticado) {
         Chamado chamado = buscarEntidade(id);
-        Usuario tecnico = usuarioService.buscarEntidade(request.tecnicoId());
+        Usuario tecnico = usuarioService.buscarEntidade(usuarioAutenticado.getId());
 
         // Regra 4 (a solução obrigatória é validada no DTO com @NotBlank)
         validarNaoFinalizado(chamado);
@@ -116,16 +117,16 @@ public class ChamadoService {
             throw new RegraNegocioException("Somente o técnico atribuído pode resolver o chamado");
         }
 
-        chamado.setSolucao(request.solucao());
+        chamadoMapper.aplicarResolucao(request, chamado);
         chamado.setStatus(StatusChamado.RESOLVIDO);
         chamado.setDataFechamento(LocalDateTime.now());
-        return ChamadoResponse.de(chamado);
+        return chamadoMapper.toResponse(chamado);
     }
 
     @Transactional
-    public ChamadoResponse cancelar(Long id, CancelarChamadoRequest request) {
+    public ChamadoResponse cancelar(Long id, Usuario usuarioAutenticado) {
         Chamado chamado = buscarEntidade(id);
-        Usuario solicitante = usuarioService.buscarEntidade(request.solicitanteId());
+        Usuario solicitante = usuarioService.buscarEntidade(usuarioAutenticado.getId());
 
         // Regra 5
         validarNaoFinalizado(chamado);
@@ -137,13 +138,13 @@ public class ChamadoService {
         }
 
         chamado.setStatus(StatusChamado.CANCELADO);
-        return ChamadoResponse.de(chamado);
+        return chamadoMapper.toResponse(chamado);
     }
 
     @Transactional
-    public InteracaoResponse registrarInteracao(Long chamadoId, InteracaoRequest request) {
+    public InteracaoResponse registrarInteracao(Long chamadoId, InteracaoRequest request, Usuario usuarioAutenticado) {
         Chamado chamado = buscarEntidade(chamadoId);
-        Usuario autor = usuarioService.buscarEntidade(request.autorId());
+        Usuario autor = usuarioService.buscarEntidade(usuarioAutenticado.getId());
 
         // Regra 6
         validarNaoFinalizado(chamado);
@@ -153,12 +154,11 @@ public class ChamadoService {
                     "Apenas o solicitante e o técnico atribuído podem registrar interações no chamado");
         }
 
-        Interacao interacao = new Interacao();
-        interacao.setTexto(request.texto());
+        Interacao interacao = interacaoMapper.toEntity(request);
         interacao.setDataHora(LocalDateTime.now());
         interacao.setChamado(chamado);
         interacao.setAutor(autor);
-        return InteracaoResponse.de(interacaoRepository.save(interacao));
+        return interacaoMapper.toResponse(interacaoRepository.save(interacao));
     }
 
     public Chamado buscarEntidade(Long id) {

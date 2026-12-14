@@ -6,6 +6,7 @@ import br.edu.ifrn.sistemachamados.dto.SetorRequest;
 import br.edu.ifrn.sistemachamados.dto.SetorResponse;
 import br.edu.ifrn.sistemachamados.exception.RecursoNaoEncontradoException;
 import br.edu.ifrn.sistemachamados.exception.RegraNegocioException;
+import br.edu.ifrn.sistemachamados.mapper.SetorMapper;
 import br.edu.ifrn.sistemachamados.model.Setor;
 import br.edu.ifrn.sistemachamados.repository.CategoriaRepository;
 import br.edu.ifrn.sistemachamados.repository.ChamadoRepository;
@@ -26,23 +27,24 @@ public class SetorService {
     private final CategoriaRepository categoriaRepository;
     private final UsuarioRepository usuarioRepository;
     private final ChamadoRepository chamadoRepository;
+    private final SetorMapper setorMapper;
 
     @Transactional
     public SetorResponse criar(SetorRequest request) {
         if (setorRepository.existsBySigla(request.sigla())) {
             throw new RegraNegocioException("Já existe um setor com a sigla " + request.sigla());
         }
-        Setor setor = new Setor();
-        preencher(setor, request);
-        return SetorResponse.de(setorRepository.save(setor));
+        Setor setor = setorMapper.toEntity(request);
+        return setorMapper.toResponse(setorRepository.save(setor));
     }
 
     public PaginaResponse<SetorResponse> listar(SetorFiltro filtro, Pageable pageable) {
-        return PaginaResponse.de(setorRepository.findAll(SetorSpecifications.comFiltro(filtro), pageable).map(SetorResponse::de));
+        return PaginaResponse.de(setorRepository.findAll(SetorSpecifications.comFiltro(filtro), pageable)
+                .map(setorMapper::toResponse));
     }
 
     public SetorResponse buscarPorId(Long id) {
-        return SetorResponse.de(buscarEntidade(id));
+        return setorMapper.toResponse(buscarEntidade(id));
     }
 
     @Transactional
@@ -51,9 +53,9 @@ public class SetorService {
         if (setorRepository.existsBySiglaAndIdNot(request.sigla(), id)) {
             throw new RegraNegocioException("Já existe um setor com a sigla " + request.sigla());
         }
-        preencher(setor, request);
+        setorMapper.atualizarEntidade(request, setor);
         // Entidade gerenciada: as alterações são gravadas no commit da transação
-        return SetorResponse.de(setor);
+        return setorMapper.toResponse(setor);
     }
 
     @Transactional
@@ -77,10 +79,5 @@ public class SetorService {
     public Setor buscarEntidade(Long id) {
         return setorRepository.findById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Setor não encontrado: " + id));
-    }
-
-    private void preencher(Setor setor, SetorRequest request) {
-        setor.setNome(request.nome());
-        setor.setSigla(request.sigla());
     }
 }

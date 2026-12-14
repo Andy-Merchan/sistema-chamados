@@ -22,9 +22,6 @@ public record ChamadoRequest(
         Prioridade prioridade,
 
         @NotNull(message = "O categoriaId é obrigatório")
-        Long categoriaId,
-
-        @NotNull(message = "O solicitanteId é obrigatório")
-        Long solicitanteId
+        Long categoriaId
 ) {
 }

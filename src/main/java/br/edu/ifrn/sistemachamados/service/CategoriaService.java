@@ -6,6 +6,7 @@ import br.edu.ifrn.sistemachamados.dto.CategoriaResponse;
 import br.edu.ifrn.sistemachamados.dto.PaginaResponse;
 import br.edu.ifrn.sistemachamados.exception.RecursoNaoEncontradoException;
 import br.edu.ifrn.sistemachamados.exception.RegraNegocioException;
+import br.edu.ifrn.sistemachamados.mapper.CategoriaMapper;
 import br.edu.ifrn.sistemachamados.model.Categoria;
 import br.edu.ifrn.sistemachamados.repository.CategoriaRepository;
 import br.edu.ifrn.sistemachamados.repository.CategoriaSpecifications;
@@ -23,33 +24,37 @@ public class CategoriaService {
     private final CategoriaRepository categoriaRepository;
     private final ChamadoRepository chamadoRepository;
     private final SetorService setorService;
+    private final CategoriaMapper categoriaMapper;
 
     @Transactional
     public CategoriaResponse criar(CategoriaRequest request) {
-        Categoria categoria = new Categoria();
-        preencher(categoria, request);
-        return CategoriaResponse.de(categoriaRepository.save(categoria));
+        Categoria categoria = categoriaMapper.toEntity(request);
+        categoria.setSetor(setorService.buscarEntidade(request.setorId()));
+        return categoriaMapper.toResponse(categoriaRepository.save(categoria));
     }
 
     public PaginaResponse<CategoriaResponse> listar(CategoriaFiltro filtro, Pageable pageable) {
-        return PaginaResponse.de(categoriaRepository.findAll(CategoriaSpecifications.comFiltro(filtro), pageable).map(CategoriaResponse::de));
+        return PaginaResponse.de(categoriaRepository.findAll(CategoriaSpecifications.comFiltro(filtro), pageable)
+                .map(categoriaMapper::toResponse));
     }
 
     public PaginaResponse<CategoriaResponse> listarPorSetor(Long setorId, Pageable pageable) {
         // Garante 404 para setor inexistente em vez de uma lista vazia
         setorService.buscarEntidade(setorId);
-        return PaginaResponse.de(categoriaRepository.findBySetorId(setorId, pageable).map(CategoriaResponse::de));
+        return PaginaResponse.de(categoriaRepository.findBySetorId(setorId, pageable)
+                .map(categoriaMapper::toResponse));
     }
 
     public CategoriaResponse buscarPorId(Long id) {
-        return CategoriaResponse.de(buscarEntidade(id));
+        return categoriaMapper.toResponse(buscarEntidade(id));
     }
 
     @Transactional
     public CategoriaResponse atualizar(Long id, CategoriaRequest request) {
         Categoria categoria = buscarEntidade(id);
-        preencher(categoria, request);
-        return CategoriaResponse.de(categoria);
+        categoriaMapper.atualizarEntidade(request, categoria);
+        categoria.setSetor(setorService.buscarEntidade(request.setorId()));
+        return categoriaMapper.toResponse(categoria);
     }
 
     @Transactional
@@ -65,11 +70,5 @@ public class CategoriaService {
     public Categoria buscarEntidade(Long id) {
         return categoriaRepository.findById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Categoria não encontrada: " + id));
-    }
-
-    private void preencher(Categoria categoria, CategoriaRequest request) {
-        categoria.setNome(request.nome());
-        categoria.setDescricao(request.descricao());
-        categoria.setSetor(setorService.buscarEntidade(request.setorId()));
     }
 }

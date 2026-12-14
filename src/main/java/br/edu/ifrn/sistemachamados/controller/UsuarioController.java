@@ -2,6 +2,7 @@ package br.edu.ifrn.sistemachamados.controller;
 
 import br.edu.ifrn.sistemachamados.dto.ChamadoResponse;
 import br.edu.ifrn.sistemachamados.dto.PaginaResponse;
+import br.edu.ifrn.sistemachamados.dto.UsuarioAtualizarRequest;
 import br.edu.ifrn.sistemachamados.dto.UsuarioFiltro;
 import br.edu.ifrn.sistemachamados.dto.UsuarioRequest;
 import br.edu.ifrn.sistemachamados.dto.UsuarioResponse;
@@ -65,7 +66,7 @@ public class UsuarioController {
     }
 
     @PutMapping("/{id}")
-    public UsuarioResponse atualizar(@PathVariable Long id, @Valid @RequestBody UsuarioRequest request) {
+    public UsuarioResponse atualizar(@PathVariable Long id, @Valid @RequestBody UsuarioAtualizarRequest request) {
         return usuarioService.atualizar(id, request);
     }
 }
