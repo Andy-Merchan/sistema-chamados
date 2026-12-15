@@ -8,6 +8,11 @@ import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.util.StringUtils;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -96,6 +101,27 @@ public class GlobalExceptionHandler {
                                                                  HttpServletRequest request) {
         return responder(HttpStatus.METHOD_NOT_ALLOWED,
                 "Método " + ex.getMethod() + " não suportado nesta rota", request);
+    }
+
+    // 401: falha de autenticação (credenciais inválidas ou usuário desativado)
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ErroResponse> tratarAutenticacao(AuthenticationException ex, HttpServletRequest request) {
+        String mensagem = "Falha na autenticação";
+        if (ex instanceof DisabledException) {
+            mensagem = "Usuário desativado";
+        } else if (ex instanceof BadCredentialsException) {
+            mensagem = "Email ou senha inválidos";
+        }
+        return responder(HttpStatus.UNAUTHORIZED, mensagem, request);
+    }
+
+    // 403: usuário autenticado sem permissão (via @PreAuthorize ou verificação de dono/setor no Service)
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErroResponse> tratarAcessoNegado(AccessDeniedException ex, HttpServletRequest request) {
+        String mensagem = StringUtils.hasText(ex.getMessage()) && !"Access Denied".equals(ex.getMessage())
+                ? ex.getMessage()
+                : "Acesso negado: você não tem permissão para esta operação";
+        return responder(HttpStatus.FORBIDDEN, mensagem, request);
     }
 
     // 500: qualquer erro não previsto. O detalhe vai para o log, nunca para o cliente

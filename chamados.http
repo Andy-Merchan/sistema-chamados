@@ -1,36 +1,148 @@
-# Requisições da API Sistema de Chamados IFRN
+# Requisições da API Sistema de Chamados IFRN (v2 - com JWT e MapStruct)
 # Executar no IntelliJ (botão ▶ ao lado de cada requisição ou "Run All").
-# Pré-requisito: API rodando em http://localhost:8080 (docker compose up).
+# Pré-requisito: API rodando em http://localhost:8080 (docker compose up --build).
 #
-# Dados iniciais (migrations V2/V3) usados nos exemplos:
-#   Setores:     1 = COTIC, 2 = MANUT
-#   Categorias:  1 = Rede e Internet (COTIC), 2 = Equipamentos de Informática (COTIC),
-#                3 = Elétrica (MANUT), 4 = Climatização (MANUT)
-#   Usuários:    1, 2, 5, 6 = SOLICITANTE | 3, 7 = TECNICO da COTIC | 4, 8 = TECNICO da MANUT
+# Credenciais iniciais:
+#   ADMIN (seed):  admin@ifrn.edu.br / admin123
+#   Usuários V2/V3 (todos com senha 123456):
+#     1 = andy.merchan@escolar.ifrn.edu.br   (SOLICITANTE)
+#     2 = erick.orrala@escolar.ifrn.edu.br   (SOLICITANTE)
+#     3 = david.parraga@ifrn.edu.br          (TECNICO - COTIC)
+#     4 = pamela.merchan@ifrn.edu.br         (TECNICO - MANUT)
+#     7 = valeria.cedeno@ifrn.edu.br         (TECNICO - COTIC)
+#     8 = joaquin.mendoza@ifrn.edu.br        (TECNICO - MANUT)
 #
-# As requisições que criam recursos guardam o id retornado (client.global.set)
-# para as seguintes. Por isso, rode o arquivo de cima para baixo.
+# Rode o arquivo de cima para baixo: os tokens JWT e IDs criados são guardados em variáveis globais.
 
 @baseUrl = http://localhost:8080
 
 ########################################################################
-# 1. SETORES
+# 0. SEGURANÇA - ACESSO SEM TOKEN OU TOKEN INVÁLIDO (401)
 ########################################################################
 
-### Listar setores (paginado, ordenado por nome)
+### Tentar listar chamados sem token -> 401
+GET {{baseUrl}}/chamados
+
+### Tentar listar chamados com token inválido -> 401
+GET {{baseUrl}}/chamados
+Authorization: Bearer token.invalido.aqui
+
+########################################################################
+# 1. AUTENTICAÇÃO (PÚBLICO: /auth/registrar e /auth/login)
+########################################################################
+
+### Registrar novo solicitante (cria sempre SOLICITANTE, sem expor senha) -> 201
+POST {{baseUrl}}/auth/registrar
+Content-Type: application/json
+
+{
+  "nome": "Novo Solicitante",
+  "email": "novo.{{$timestamp}}@escolar.ifrn.edu.br",
+  "matricula": "2026{{$timestamp}}",
+  "senha": "senha123"
+}
+
+> {%
+  client.global.set("novoSolicitanteId", response.body.id);
+  client.global.set("novoSolicitanteEmail", response.body.email);
+%}
+
+### Login com credenciais inválidas -> 401
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@ifrn.edu.br",
+  "senha": "senha-errada"
+}
+
+### Login como ADMIN -> 200
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@ifrn.edu.br",
+  "senha": "admin123"
+}
+
+> {% client.global.set("tokenAdmin", response.body.token); %}
+
+### Login como SOLICITANTE 1 (Andy) -> 200
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "andy.merchan@escolar.ifrn.edu.br",
+  "senha": "123456"
+}
+
+> {% client.global.set("tokenSolicitante1", response.body.token); %}
+
+### Login como SOLICITANTE 2 (Erick) -> 200
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "erick.orrala@escolar.ifrn.edu.br",
+  "senha": "123456"
+}
+
+> {% client.global.set("tokenSolicitante2", response.body.token); %}
+
+### Login como TECNICO 3 (David - COTIC) -> 200
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "david.parraga@ifrn.edu.br",
+  "senha": "123456"
+}
+
+> {% client.global.set("tokenTecnicoCotic1", response.body.token); %}
+
+### Login como TECNICO 7 (Valeria - COTIC) -> 200
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "valeria.cedeno@ifrn.edu.br",
+  "senha": "123456"
+}
+
+> {% client.global.set("tokenTecnicoCotic2", response.body.token); %}
+
+### Login como TECNICO 8 (Joaquín - MANUT) -> 200
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "joaquin.mendoza@ifrn.edu.br",
+  "senha": "123456"
+}
+
+> {% client.global.set("tokenTecnicoManut", response.body.token); %}
+
+########################################################################
+# 2. SETORES E CATEGORIAS (ADMIN ESCRITA / AUTENTICADO LEITURA)
+########################################################################
+
+### Listar setores como SOLICITANTE -> 200
 GET {{baseUrl}}/setores
+Authorization: Bearer {{tokenSolicitante1}}
 
-### Filtrar setores por nome (contém, sem diferenciar maiúsculas)
-GET {{baseUrl}}/setores?nome=tecnologia
-
-### Buscar setor por id
-GET {{baseUrl}}/setores/1
-
-### Listar categorias de um setor
-GET {{baseUrl}}/setores/1/categorias
-
-### Criar setor -> 201
+### Tentar criar setor como SOLICITANTE -> 403
 POST {{baseUrl}}/setores
+Authorization: Bearer {{tokenSolicitante1}}
+Content-Type: application/json
+
+{
+  "nome": "Setor Não Autorizado",
+  "sigla": "NAO"
+}
+
+### Criar setor como ADMIN -> 201
+POST {{baseUrl}}/setores
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -40,26 +152,9 @@ Content-Type: application/json
 
 > {% client.global.set("setorNovoId", response.body.id); %}
 
-### Criar setor com sigla duplicada -> 409
-POST {{baseUrl}}/setores
-Content-Type: application/json
-
-{
-  "nome": "Outra COTIC",
-  "sigla": "COTIC"
-}
-
-### Criar setor sem nome -> 400
-POST {{baseUrl}}/setores
-Content-Type: application/json
-
-{
-  "nome": "",
-  "sigla": "XYZ"
-}
-
-### Atualizar setor
+### Atualizar setor como ADMIN (@MappingTarget) -> 200
 PUT {{baseUrl}}/setores/{{setorNovoId}}
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -67,30 +162,13 @@ Content-Type: application/json
   "sigla": "LABINF{{$timestamp}}"
 }
 
-### Excluir setor sem vínculos -> 204
+### Excluir setor sem vínculos como ADMIN -> 204
 DELETE {{baseUrl}}/setores/{{setorNovoId}}
+Authorization: Bearer {{tokenAdmin}}
 
-### Excluir setor com categorias vinculadas -> 409 (regra 8)
-DELETE {{baseUrl}}/setores/1
-
-### Buscar setor inexistente -> 404
-GET {{baseUrl}}/setores/9999
-
-########################################################################
-# 2. CATEGORIAS
-########################################################################
-
-### Listar categorias
-GET {{baseUrl}}/categorias
-
-### Filtrar categorias por nome e setor
-GET {{baseUrl}}/categorias?nome=rede&setorId=1
-
-### Buscar categoria por id
-GET {{baseUrl}}/categorias/1
-
-### Criar categoria -> 201
+### Criar categoria como ADMIN -> 201
 POST {{baseUrl}}/categorias
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -101,18 +179,9 @@ Content-Type: application/json
 
 > {% client.global.set("categoriaNovaId", response.body.id); %}
 
-### Criar categoria em setor inexistente -> 404
-POST {{baseUrl}}/categorias
-Content-Type: application/json
-
-{
-  "nome": "Teste",
-  "descricao": "Setor não existe",
-  "setorId": 9999
-}
-
-### Atualizar categoria
+### Atualizar categoria como ADMIN (@MappingTarget) -> 200
 PUT {{baseUrl}}/categorias/{{categoriaNovaId}}
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -121,229 +190,191 @@ Content-Type: application/json
   "setorId": 1
 }
 
-### Excluir categoria sem chamados -> 204
+### Excluir categoria sem chamados como ADMIN -> 204
 DELETE {{baseUrl}}/categorias/{{categoriaNovaId}}
+Authorization: Bearer {{tokenAdmin}}
 
 ########################################################################
-# 3. USUÁRIOS
+# 3. GESTÃO DE TÉCNICOS E USUÁRIOS (ADMIN + @PreAuthorize)
 ########################################################################
 
-### Listar usuários
-GET {{baseUrl}}/usuarios
-
-### Filtrar usuários por tipo e setor
-GET {{baseUrl}}/usuarios?tipo=TECNICO&setorId=1
-
-### Filtrar usuários por nome
-GET {{baseUrl}}/usuarios?nome=merchan
-
-### Buscar usuário por id
-GET {{baseUrl}}/usuarios/1
-
-### Criar solicitante -> 201
+### Cadastrar novo técnico como ADMIN -> 201
 POST {{baseUrl}}/usuarios
-Content-Type: application/json
-
-{
-  "nome": "Ana Souza",
-  "email": "ana.{{$timestamp}}@escolar.ifrn.edu.br",
-  "matricula": "2026{{$timestamp}}",
-  "tipo": "SOLICITANTE"
-}
-
-> {% client.global.set("usuarioNovoId", response.body.id); %}
-
-### Criar técnico (setorId obrigatório para TECNICO) -> 201
-POST {{baseUrl}}/usuarios
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
   "nome": "Carlos Lima",
   "email": "carlos.{{$timestamp}}@ifrn.edu.br",
   "matricula": "T{{$timestamp}}",
+  "senha": "senha123",
   "tipo": "TECNICO",
   "setorId": 2
 }
 
-### Atualizar usuário
-PUT {{baseUrl}}/usuarios/{{usuarioNovoId}}
+> {%
+  client.global.set("tecnicoNovoId", response.body.id);
+  client.global.set("tecnicoNovoEmail", response.body.email);
+%}
+
+### Editar técnico como ADMIN sem trocar senha (@MappingTarget) -> 200
+PUT {{baseUrl}}/usuarios/{{tecnicoNovoId}}
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
-  "nome": "Ana Souza Lima",
-  "email": "ana.lima.{{$timestamp}}@escolar.ifrn.edu.br",
-  "matricula": "2026{{$timestamp}}",
-  "tipo": "SOLICITANTE"
+  "nome": "Carlos Lima Silva",
+  "email": "{{tecnicoNovoEmail}}",
+  "matricula": "T999999",
+  "tipo": "TECNICO",
+  "setorId": 1
 }
 
-### Criar usuário com email duplicado -> 409
-POST {{baseUrl}}/usuarios
+### Desativar técnico como ADMIN (@PreAuthorize hasRole ADMIN) -> 200
+PATCH {{baseUrl}}/usuarios/{{tecnicoNovoId}}/desativar
+Authorization: Bearer {{tokenAdmin}}
+
+### Tentar login com técnico desativado -> 401
+POST {{baseUrl}}/auth/login
 Content-Type: application/json
 
 {
-  "nome": "Andy Duplicado",
-  "email": "andy.merchan@escolar.ifrn.edu.br",
-  "matricula": "20269999999999",
-  "tipo": "SOLICITANTE"
+  "email": "{{tecnicoNovoEmail}}",
+  "senha": "senha123"
 }
 
-### Criar usuário com email mal formatado -> 400
-POST {{baseUrl}}/usuarios
-Content-Type: application/json
+### Tentar consultar chamados de outro usuário como SOLICITANTE 1 (@PreAuthorize) -> 403
+GET {{baseUrl}}/usuarios/2/chamados
+Authorization: Bearer {{tokenSolicitante1}}
 
-{
-  "nome": "Email Inválido",
-  "email": "email-invalido",
-  "matricula": "20268888888888",
-  "tipo": "SOLICITANTE"
-}
-
-### Criar técnico sem setor -> 400
-POST {{baseUrl}}/usuarios
-Content-Type: application/json
-
-{
-  "nome": "Técnico Sem Setor",
-  "email": "sem.setor.{{$timestamp}}@ifrn.edu.br",
-  "matricula": "T0000001",
-  "tipo": "TECNICO"
-}
+### Consultar próprios chamados em /usuarios/{id}/chamados -> 200
+GET {{baseUrl}}/usuarios/1/chamados
+Authorization: Bearer {{tokenSolicitante1}}
 
 ########################################################################
-# 4. CHAMADOS - ciclo ABERTO -> EM_ATENDIMENTO -> RESOLVIDO
+# 4. CHAMADOS - CICLO COMPLETO COM JWT E REGRAS 403/409
 ########################################################################
 
-### Abrir chamado (sem prioridade: nasce MEDIA e ABERTO) -> 201 (regra 1)
+### Abrir chamado como SOLICITANTE 1 (sem solicitanteId no body; nasce ABERTO e MEDIA) -> 201
 POST {{baseUrl}}/chamados
+Authorization: Bearer {{tokenSolicitante1}}
 Content-Type: application/json
 
 {
   "titulo": "Wi-Fi do laboratório 3 sem conexão",
   "descricao": "Nenhum computador do laboratório consegue acessar a internet desde a manhã",
   "local": "Bloco B - Laboratório 3",
-  "categoriaId": 1,
-  "solicitanteId": 1
+  "categoriaId": 1
 }
 
 > {% client.global.set("chamadoId", response.body.id); %}
 
-### Abrir chamado com usuário TECNICO -> 409 (regra 2)
+### Tentar abrir chamado como TECNICO -> 403
 POST {{baseUrl}}/chamados
+Authorization: Bearer {{tokenTecnicoCotic1}}
 Content-Type: application/json
 
 {
-  "titulo": "Teste",
-  "descricao": "Técnico tentando abrir chamado",
+  "titulo": "Teste técnico",
+  "descricao": "Técnico não pode abrir chamado",
   "local": "Bloco A",
-  "categoriaId": 1,
-  "solicitanteId": 3
-}
-
-### Abrir chamado sem campos obrigatórios -> 400
-POST {{baseUrl}}/chamados
-Content-Type: application/json
-
-{
-  "titulo": "",
   "categoriaId": 1
 }
 
-### Detalhar chamado (com interações)
+### SOLICITANTE 2 tentando consultar chamado do SOLICITANTE 1 (dono do recurso) -> 403
 GET {{baseUrl}}/chamados/{{chamadoId}}
+Authorization: Bearer {{tokenSolicitante2}}
 
-### Assumir com técnico de outro setor -> 409 (regra 3)
+### TECNICO de outro setor (MANUT) tentando consultar chamado da COTIC -> 403
+GET {{baseUrl}}/chamados/{{chamadoId}}
+Authorization: Bearer {{tokenTecnicoManut}}
+
+### TECNICO de outro setor (MANUT) tentando assumir chamado da COTIC -> 403
 PATCH {{baseUrl}}/chamados/{{chamadoId}}/assumir
-Content-Type: application/json
+Authorization: Bearer {{tokenTecnicoManut}}
 
-{
-  "tecnicoId": 8
-}
-
-### Assumir chamado -> 200 (status EM_ATENDIMENTO)
+### TECNICO da COTIC assume o chamado -> 200 (EM_ATENDIMENTO)
 PATCH {{baseUrl}}/chamados/{{chamadoId}}/assumir
-Content-Type: application/json
+Authorization: Bearer {{tokenTecnicoCotic1}}
 
-{
-  "tecnicoId": 3
-}
-
-### Registrar interação do técnico atribuído -> 201
+### TECNICO atribuído registra interação -> 201
 POST {{baseUrl}}/chamados/{{chamadoId}}/interacoes
+Authorization: Bearer {{tokenTecnicoCotic1}}
 Content-Type: application/json
 
 {
-  "autorId": 3,
   "texto": "Verificando o switch do laboratório"
 }
 
-### Registrar interação do solicitante -> 201
+### SOLICITANTE dono registra interação -> 201
 POST {{baseUrl}}/chamados/{{chamadoId}}/interacoes
+Authorization: Bearer {{tokenSolicitante1}}
 Content-Type: application/json
 
 {
-  "autorId": 1,
   "texto": "Obrigado, o problema continua no computador 12 também"
 }
 
-### Registrar interação de usuário não envolvido -> 409 (regra 7)
+### SOLICITANTE 2 (não envolvido) tentando registrar interação -> 403
 POST {{baseUrl}}/chamados/{{chamadoId}}/interacoes
+Authorization: Bearer {{tokenSolicitante2}}
 Content-Type: application/json
 
 {
-  "autorId": 2,
   "texto": "Também estou sem internet"
 }
 
-### Cancelar chamado EM_ATENDIMENTO -> 409 (regra 5)
-PATCH {{baseUrl}}/chamados/{{chamadoId}}/cancelar
-Content-Type: application/json
-
-{
-  "solicitanteId": 1
-}
-
-### Resolver por técnico que não é o atribuído -> 409 (regra 4)
+### Outro técnico da COTIC (não atribuído) tentando resolver -> 403
 PATCH {{baseUrl}}/chamados/{{chamadoId}}/resolver
+Authorization: Bearer {{tokenTecnicoCotic2}}
 Content-Type: application/json
 
 {
-  "tecnicoId": 7,
   "solucao": "Reiniciei o roteador"
 }
 
-### Resolver sem solução -> 400 (regra 4)
+### SOLICITANTE tentando cancelar chamado EM_ATENDIMENTO -> 409
+PATCH {{baseUrl}}/chamados/{{chamadoId}}/cancelar
+Authorization: Bearer {{tokenSolicitante1}}
+
+### TECNICO atribuído tentando resolver sem solução -> 400
 PATCH {{baseUrl}}/chamados/{{chamadoId}}/resolver
+Authorization: Bearer {{tokenTecnicoCotic1}}
 Content-Type: application/json
 
 {
-  "tecnicoId": 3,
   "solucao": ""
 }
 
-### Resolver chamado -> 200 (status RESOLVIDO e dataFechamento preenchida)
+### TECNICO atribuído resolve o chamado -> 200 (RESOLVIDO + dataFechamento)
 PATCH {{baseUrl}}/chamados/{{chamadoId}}/resolver
+Authorization: Bearer {{tokenTecnicoCotic1}}
 Content-Type: application/json
 
 {
-  "tecnicoId": 3,
   "solucao": "Switch do laboratório substituído e conexão restabelecida"
 }
 
-### Interação em chamado RESOLVIDO -> 409 (regra 6)
+### Interação em chamado RESOLVIDO -> 409
 POST {{baseUrl}}/chamados/{{chamadoId}}/interacoes
+Authorization: Bearer {{tokenSolicitante1}}
 Content-Type: application/json
 
 {
-  "autorId": 1,
   "texto": "Voltou a funcionar, obrigado!"
 }
 
+### Detalhar chamado resolvido (com histórico de interações) como SOLICITANTE 1 -> 200
+GET {{baseUrl}}/chamados/{{chamadoId}}
+Authorization: Bearer {{tokenSolicitante1}}
+
 ########################################################################
-# 5. CHAMADOS - ciclo ABERTO -> CANCELADO
+# 5. CHAMADOS - CANCELAMENTO E LISTAGEM POR PERFIL
 ########################################################################
 
-### Abrir chamado com prioridade ALTA -> 201
+### SOLICITANTE 2 abre chamado de Climatização (MANUT) com prioridade ALTA -> 201
 POST {{baseUrl}}/chamados
+Authorization: Bearer {{tokenSolicitante2}}
 Content-Type: application/json
 
 {
@@ -351,79 +382,35 @@ Content-Type: application/json
   "descricao": "Água caindo sobre as mesas próximas à janela",
   "local": "Bloco A - Sala 10",
   "prioridade": "ALTA",
-  "categoriaId": 4,
-  "solicitanteId": 2
+  "categoriaId": 4
 }
 
 > {% client.global.set("chamado2Id", response.body.id); %}
 
-### Cancelar por outro solicitante -> 409 (regra 5)
+### SOLICITANTE 1 tentando cancelar chamado do SOLICITANTE 2 -> 403
 PATCH {{baseUrl}}/chamados/{{chamado2Id}}/cancelar
-Content-Type: application/json
+Authorization: Bearer {{tokenSolicitante1}}
 
-{
-  "solicitanteId": 1
-}
-
-### Cancelar pelo próprio solicitante -> 200 (status CANCELADO)
+### SOLICITANTE 2 cancela o próprio chamado -> 200 (CANCELADO)
 PATCH {{baseUrl}}/chamados/{{chamado2Id}}/cancelar
-Content-Type: application/json
+Authorization: Bearer {{tokenSolicitante2}}
 
-{
-  "solicitanteId": 2
-}
-
-### Assumir chamado CANCELADO -> 409 (regra 6)
+### TECNICO da MANUT tentando assumir chamado CANCELADO -> 409
 PATCH {{baseUrl}}/chamados/{{chamado2Id}}/assumir
-Content-Type: application/json
+Authorization: Bearer {{tokenTecnicoManut}}
 
-{
-  "tecnicoId": 4
-}
-
-########################################################################
-# 6. LISTAGENS DE CHAMADOS COM FILTROS E PAGINAÇÃO
-########################################################################
-
-### Listar chamados (padrão: page=0, size=10, sort=dataAbertura,desc)
+### ADMIN lista todos os chamados -> 200
 GET {{baseUrl}}/chamados
+Authorization: Bearer {{tokenAdmin}}
 
-### Exemplo do enunciado: filtros combinados + paginação + ordenação
-GET {{baseUrl}}/chamados?status=ABERTO&setorId=1&prioridade=ALTA&page=0&size=10&sort=dataAbertura,desc
+### SOLICITANTE 1 lista apenas seus próprios chamados -> 200
+GET {{baseUrl}}/chamados
+Authorization: Bearer {{tokenSolicitante1}}
 
-### Filtrar por status e técnico
-GET {{baseUrl}}/chamados?status=RESOLVIDO&tecnicoId=3
+### TECNICO da COTIC lista apenas chamados do setor COTIC -> 200
+GET {{baseUrl}}/chamados
+Authorization: Bearer {{tokenTecnicoCotic1}}
 
-### Filtrar por categoria e solicitante
-GET {{baseUrl}}/chamados?categoriaId=4&solicitanteId=2
-
-### Filtrar por período de abertura (datas inclusivas)
-GET {{baseUrl}}/chamados?dataInicio=2026-01-01&dataFim=2026-12-31
-
-### Período inválido (dataInicio depois de dataFim) -> 400
-GET {{baseUrl}}/chamados?dataInicio=2026-12-31&dataFim=2026-01-01
-
-### size acima do máximo: é reduzido para 50
-GET {{baseUrl}}/chamados?size=100
-
-### Status inválido na query string -> 400
-GET {{baseUrl}}/chamados?status=FECHADO
-
-### Chamados de um solicitante
-GET {{baseUrl}}/usuarios/1/chamados
-
-### Chamados atribuídos a um técnico, filtrando por status
-GET {{baseUrl}}/usuarios/3/chamados?status=RESOLVIDO
-
-### Chamado inexistente -> 404
-GET {{baseUrl}}/chamados/9999
-
-########################################################################
-# 7. REGRA 8 - exclusão com chamados vinculados
-########################################################################
-
-### Excluir categoria com chamados vinculados -> 409
+### ADMIN tenta excluir categoria com chamados vinculados -> 409 (regra 8)
 DELETE {{baseUrl}}/categorias/1
-
-### Excluir setor com chamados vinculados -> 409
-DELETE {{baseUrl}}/setores/2
+Authorization: Bearer {{tokenAdmin}}

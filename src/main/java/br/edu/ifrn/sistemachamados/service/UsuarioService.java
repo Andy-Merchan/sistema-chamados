@@ -9,6 +9,7 @@ import br.edu.ifrn.sistemachamados.exception.RecursoNaoEncontradoException;
 import br.edu.ifrn.sistemachamados.exception.RegraNegocioException;
 import br.edu.ifrn.sistemachamados.mapper.UsuarioMapper;
 import br.edu.ifrn.sistemachamados.model.Usuario;
+import br.edu.ifrn.sistemachamados.model.enums.TipoUsuario;
 import br.edu.ifrn.sistemachamados.repository.UsuarioRepository;
 import br.edu.ifrn.sistemachamados.repository.UsuarioSpecifications;
 import lombok.RequiredArgsConstructor;
@@ -61,6 +62,16 @@ public class UsuarioService {
             usuario.setSenha(passwordEncoder.encode(request.senha()));
         }
         usuario.setSetor(request.setorId() != null ? setorService.buscarEntidade(request.setorId()) : null);
+        return usuarioMapper.toResponse(usuario);
+    }
+
+    @Transactional
+    public UsuarioResponse desativar(Long id) {
+        Usuario usuario = buscarEntidade(id);
+        if (usuario.getTipo() == TipoUsuario.ADMIN) {
+            throw new RegraNegocioException("Não é possível desativar um usuário ADMIN");
+        }
+        usuario.setAtivo(false);
         return usuarioMapper.toResponse(usuario);
     }
 

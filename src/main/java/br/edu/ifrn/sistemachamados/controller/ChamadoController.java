@@ -51,13 +51,15 @@ public class ChamadoController {
     @GetMapping
     public PaginaResponse<ChamadoResponse> listar(@Valid ChamadoFiltro filtro,
                                                   @PageableDefault(sort = "dataAbertura", direction = Sort.Direction.DESC)
-                                                  Pageable pageable) {
-        return chamadoService.listar(filtro, pageable);
+                                                  Pageable pageable,
+                                                  @AuthenticationPrincipal Usuario usuarioAutenticado) {
+        return chamadoService.listar(filtro, pageable, usuarioAutenticado);
     }
 
     @GetMapping("/{id}")
-    public ChamadoDetalheResponse buscarPorId(@PathVariable Long id) {
-        return chamadoService.buscarPorId(id);
+    public ChamadoDetalheResponse buscarPorId(@PathVariable Long id,
+                                              @AuthenticationPrincipal Usuario usuarioAutenticado) {
+        return chamadoService.buscarPorId(id, usuarioAutenticado);
     }
 
     @PatchMapping("/{id}/assumir")
